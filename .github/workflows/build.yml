@@ -1,17 +1,11 @@
 name: Build APK
-on:
-  push:
-  workflow_dispatch:
-
+on: [push, workflow_dispatch]
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Unzip project
-        run: unzip -q ./*.zip -d project
-      - name: Update retired Gemini model
-        run: sed -i 's/gemini-2.0-flash:/gemini-3.8-flash:/' project/AnswerOverlay/app/src/main/java/com/bencherik/answeroverlay/MainActivity.java
+      - run: unzip -q PhoneAgent.zip
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -19,9 +13,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Build
-        run: gradle -p project/AnswerOverlay assembleDebug
+      - run: gradle -p PhoneAgent assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: AnswerOverlay-apk
-          path: project/AnswerOverlay/app/build/outputs/apk/debug/app-debug.apk
+          name: phone-agent-apk
+          path: PhoneAgent/app/build/outputs/apk/debug/app-debug.apk
