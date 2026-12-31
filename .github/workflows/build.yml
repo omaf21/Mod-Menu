@@ -1,20 +1,31 @@
-name: Build APK
+name: Build APKs
 on: [push, workflow_dispatch]
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: unzip -q PhoneAgent.zip
       - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
-      - run: gradle -p PhoneAgent assembleDebug
-      - uses: actions/upload-artifact@v4
-        with:
-          name: phone-agent-apk
-          path: PhoneAgent/app/build/outputs/apk/debug/app-debug.apk
+        with: { distribution: temurin, java-version: '17' }
+      - name: Build every zip
+        shell: bash
+        run: |
+          shopt -s nullglob
+          mkdir -p apks
+          failed=0 found=0
+          for zip in *.zip; do
+            found=1
+            name="${zip%.zip}"
+            dir="$RUNNER_TEMP/$name"
+            echo "=== $zip ==="
+            unzip -oq "$zip" -d "$dir" || { failed=1; continue; }
+            root=$(find "$dir" -name 'settings.gradle*' -not -path '*/__MACOSX/*' -printf '%d %h\n' | sort -n | head -1 | cut -d' ' -f2-)
+            if [ -z "$root" ]; then echo "No Gradle project in $zip"; failed=1; continue; fi
+            (
+              set -e
+              cd "$root"
+              if [ -f gradlew ] && [ -f gradle/wrapper/gradle-wrapper.jar ]; then
+                bash gradlew assembleDebug
+              else
+                v=$(grep -oP 'gradle-\K[0-9.]+(?=-(bin|all))' gradle/wrapper/gradle-wrapper.properties 2>/dev/null || echo 8.7)
+                curl -fsSL "https://services.gradle.org/distributions/gradle-$v-bin.zip" -o "$RUNNER_TEMP/g.zip"
