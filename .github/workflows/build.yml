@@ -1,5 +1,7 @@
 name: Build APKs
 on: [push, workflow_dispatch]
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -9,18 +11,31 @@ jobs:
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.7' }
-      - run: |
-          failed=0
-          for z in *.zip; do
-            d="build/${z%.zip}"
-            mkdir -p "$d"
-            unzip -oq "$z" -d "$d"
-            s=$(find "$d" -name 'settings.gradle*' | head -1)
-            gradle -p "$(dirname "$s")" assembleDebug || failed=1
-          done
-          exit $failed
+      - name: Build the game
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          shopt -s nullglob
+          zips=(*.zip)
+          [ ${#zips[@]} -eq 1 ] || fail "Keep exactly one zip in the repo (found ${#zips[@]})"
+          [ -n "$SIGNING_KEY" ] && [ -n "$SIGNING_PASSWORD" ] || fail "Add the SIGNING_KEY and SIGNING_PASSWORD secrets"
+          unzip -oq "${zips[0]}" -d build
+          s=$(find build -name 'settings.gradle*' | head -1)
+          dir=$(dirname "$s")
+          grep -q KEYSTORE_FILE "$dir/app/build.gradle" || fail "This zip is an old version, upload the new one"
+          printf '%s' "$SIGNING_KEY" | tr -d ' \r\n' | base64 -d > "$RUNNER_TEMP/key.p12"
+          KEYSTORE_FILE="$RUNNER_TEMP/key.p12" gradle -p "$dir" assembleDebug
+          cp "$dir/app/build/outputs/apk/debug/app-debug.apk" PartyPitch.apk
       - uses: actions/upload-artifact@v4
-        if: always()
         with:
           name: apks
-          path: build/**/*.apk
+          path: PartyPitch.apk
+      - name: Publish the update
+        if: github.ref_name == github.event.repository.default_branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v$((GITHUB_RUN_NUMBER + 100))"
+          gh release create "$tag" PartyPitch.apk --target "$GITHUB_SHA" --title "Party Pitch $tag" --notes "New version" --latest
