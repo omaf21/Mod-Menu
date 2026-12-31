@@ -13,6 +13,7 @@ jobs:
           failed=0
           for z in *.zip; do
             d="build/${z%.zip}"
+            mkdir -p "$d"
             unzip -oq "$z" -d "$d"
             s=$(find "$d" -name 'settings.gradle*' | head -1)
             gradle -p "$(dirname "$s")" assembleDebug || failed=1
