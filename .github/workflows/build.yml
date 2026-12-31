@@ -4,28 +4,22 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: '17' }
-      - name: Build every zip
-        shell: bash
-        run: |
-          shopt -s nullglob
-          mkdir -p apks
-          failed=0 found=0
-          for zip in *.zip; do
-            found=1
-            name="${zip%.zip}"
-            dir="$RUNNER_TEMP/$name"
-            echo "=== $zip ==="
-            unzip -oq "$zip" -d "$dir" || { failed=1; continue; }
-            root=$(find "$dir" -name 'settings.gradle*' -not -path '*/__MACOSX/*' -printf '%d %h\n' | sort -n | head -1 | cut -d' ' -f2-)
-            if [ -z "$root" ]; then echo "No Gradle project in $zip"; failed=1; continue; fi
-            (
-              set -e
-              cd "$root"
-              if [ -f gradlew ] && [ -f gradle/wrapper/gradle-wrapper.jar ]; then
-                bash gradlew assembleDebug
-              else
-                v=$(grep -oP 'gradle-\K[0-9.]+(?=-(bin|all))' gradle/wrapper/gradle-wrapper.properties 2>/dev/null || echo 8.7)
-                curl -fsSL "https://services.gradle.org/distributions/gradle-$v-bin.zip" -o "$RUNNER_TEMP/g.zip"
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.7' }
+      - run: |
+          failed=0
+          for z in *.zip; do
+            d="build/${z%.zip}"
+            unzip -oq "$z" -d "$d"
+            s=$(find "$d" -name 'settings.gradle*' | head -1)
+            gradle -p "$(dirname "$s")" assembleDebug || failed=1
+          done
+          exit $failed
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: apks
+          path: build/**/*.apk
