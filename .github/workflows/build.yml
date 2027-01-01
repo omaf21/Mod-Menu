@@ -17,9 +17,8 @@ jobs:
           SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
         run: |
           fail() { echo "::error::$1"; exit 1; }
-          shopt -s nullglob
-          zips=(*.zip)
-          [ ${#zips[@]} -eq 1 ] || fail "Keep exactly one zip in the repo (found ${#zips[@]})"
+          zips=(PartyPitch.zip)
+          [ -f "${zips[0]}" ] || fail "PartyPitch.zip is missing from the repo"
           [ -n "$SIGNING_KEY" ] && [ -n "$SIGNING_PASSWORD" ] || fail "Add the SIGNING_KEY and SIGNING_PASSWORD secrets"
           unzip -oq "${zips[0]}" -d build
           s=$(find build -name 'settings.gradle*' | head -1)
